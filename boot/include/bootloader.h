@@ -2,43 +2,24 @@
 #define _BOOTLOADER_H
 
 #include "stdint.h"
+#include "bootloader_cnf.h"
 
-/******************
- * MACROS
+/********************
+ * FIXED MACROS
  *******************/
+// flags will toggle between 0xFFFF (reset) and 0xBEEF (set)
+#define MAGIC_NUMBER        (0xBEEF)
 
+#define MOVE_PROG_ARR_LEN   (MAX_PARTITION_LEN)
+#define SWAP_PROG_ARR_LEN   (MAX_PARTITION_LEN * 2U)
 
 /***********************
  * STRUCTS
  **********************/
-struct flash_layout {
-    uint32_t bootloader_base; /* Bootloader flash address */
-    uint32_t bootloader_len;
-
-    uint32_t app_part1_base;  /* Application partition 1 flash address */
-    uint32_t app_part1_len;
-
-    uint32_t app_part2_base; /* Application partition 2 flash address */
-    uint32_t app_part2_len;
-};
-
-
-struct flash_operations {
-    int32_t (*read)(uint32_t addr, uint8_t *dst, uint32_t len);
-    int32_t (*write)(uint32_t addr, uint8_t *src, uint32_t len);
-    int32_t (*erase)(uint32_t addr, uint32_t len);
-};
-
-
-struct flash_handle {
-    struct flash_layout mem_layout;
-    struct flash_operations ops;
-};
-
 struct image {
-    uint8_t *buffer;
-    uint32_t img_len;
     uint32_t checksum;
+    uint32_t img_len;
+    uint8_t *buffer;
 };
 
 /**
@@ -63,10 +44,15 @@ struct image {
  * Need a trailer where we can store the status of 
  * each sector swap. 
  */
-struct image_swap {
-    uint32_t curr_addr;
+struct partition_trailer {
+    uint16_t new_img;                               /* 0xFFFF = no new image, 0xBEEF = new image */
+    uint16_t swap_complete;                         /* 0xFFFF = swap in progrress, 0xBEEF = swap complete; only valid if new_img = 0xBEEF */
+    uint16_t img_confirmed;                         /* Image has loaded and is valid when = 0xBEEF */
+    uint16_t reboot_counter[MAX_REBOOT_CNT];        /* One entry set to 0xBEEF on each set on each reboot, when all set, revert image */
 
-}
+    uint16_t move_progress[MOVE_PROG_ARR_LEN];      /* Entry set to 0xBEEF on completion of each part0 move step */
+    uint16_t swap_progress[SWAP_PROG_ARR_LEN];      /* Entry set to 0xBEEF on completion of each part1 swap step */
+};
 
 /***********************
  * USER APIs
@@ -83,7 +69,6 @@ struct image_swap {
  * @param new_img pointer to new image buffer, len, and checksum
  * 
  */
-int32_t bootloader_load_image(struct flash_handle *h_flash, struct image *new_img);
-
+int32_t bootloader_load_image(struct image *new_img);
 
 #endif
